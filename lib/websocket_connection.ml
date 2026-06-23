@@ -99,10 +99,14 @@ let rec _next_read_operation t =
         (* we just don't advance the request queue in the case of a parser
           error. *)
         op
-      | `Read as op ->
-        (* Keep reading when in a "partial" state (`Read). *)
+      | `Read ->
+        (* Drain already-parsed frames from the queue before polling the
+           socket again. Without this, frames coalesced into one read past the
+           first are advanced one-at-a-time between socket reads, so a message
+           split across 3+ frames (with a non-final middle frame) stalls until
+           more inbound bytes arrive. Backport of upstream PR #80. *)
         advance_frame_queue t;
-        op
+        _next_read_operation t
       | `Close ->
         advance_frame_queue t;
         _next_read_operation t
